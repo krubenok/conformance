@@ -1436,6 +1436,24 @@ app.post('/mcp', async (req, res) => {
             tools: [
               ...fromServer.tools,
               {
+                name: 'typed_lookup',
+                inputSchema: {
+                  type: 'object',
+                  properties: { fail: { type: 'boolean' } }
+                },
+                outputSchema: { anyOf: [{ type: 'integer' }, { type: 'null' }] }
+              },
+              {
+                name: 'typed_notify',
+                inputSchema: { type: 'object' },
+                outputSchema: { type: 'null' }
+              },
+              {
+                name: 'typed_query',
+                inputSchema: { type: 'object' },
+                outputSchema: {}
+              },
+              {
                 name: 'test_missing_capability',
                 description: 'Test tool requiring sampling',
                 inputSchema: { type: 'object', properties: {} }
@@ -1696,6 +1714,36 @@ app.post('/mcp', async (req, res) => {
         | undefined;
       const requestState = params.requestState as string | undefined;
 
+      const typedResults: Record<string, object> = {
+        typed_lookup: params.arguments?.fail
+          ? {
+              isError: true,
+              result: 'Lookup rejected',
+              resultSchema: { type: 'string' }
+            }
+          : { result: 0, resultSchema: { type: 'integer' } },
+        typed_notify: { result: null, resultSchema: { type: 'null' } },
+        typed_query: {
+          result: [],
+          resultSchema: { type: 'array', items: { type: 'integer' } }
+        }
+      };
+      if (Object.hasOwn(typedResults, name)) {
+        return res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { resultType: 'complete', ...typedResults[name] }
+        });
+      }
+      // The legacy dispatch client wraps missing tools in content + isError.
+      // Keep the typed fixture namespace on the protocol error channel.
+      if (typeof name === 'string' && name.startsWith('typed_')) {
+        return res.json({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32602, message: 'Unknown tool' }
+        });
+      }
       if (name === 'test_missing_capability') {
         const clientCaps = meta['io.modelcontextprotocol/clientCapabilities'];
 

@@ -43,6 +43,7 @@ import {
   ToolsCallEmbeddedResourceScenario
 } from './server/tools';
 
+import { TypedResultsScenario } from './server/typed-results';
 import { JsonSchema2020_12Scenario } from './server/json-schema-2020-12';
 
 import { ElicitationDefaultsScenario } from './server/elicitation-defaults';
@@ -194,6 +195,7 @@ const allClientScenariosList: ClientScenario[] = [
   new ToolsCallSamplingScenario(),
   new ToolsCallElicitationScenario(),
 
+  new TypedResultsScenario(),
   // JSON Schema 2020-12 support (SEP-1613)
   new JsonSchema2020_12Scenario(),
 
