@@ -11,6 +11,15 @@ function registry() {
     validateFormats: false,
     addUsedSchema: false
   });
+  // Scope the restriction to the typed result registry.
+  const annotations = draft.$defs.Annotations;
+  const $defs = {
+    ...draft.$defs,
+    Annotations: {
+      ...annotations,
+      properties: { ...annotations.properties, audience: false }
+    }
+  };
   const definitions = {
     image: 'ImageContent',
     audio: 'AudioContent',
@@ -19,11 +28,11 @@ function registry() {
   };
   const ref = (name: string) => ({ $ref: '#/$defs/' + name });
   for (const [key, name] of Object.entries(definitions)) {
-    ajv.addSchema({ $defs: draft.$defs, ...ref(name) }, 'urn:mcp:' + key);
+    ajv.addSchema({ $defs, ...ref(name) }, 'urn:mcp:' + key);
   }
   ajv.addSchema(
     {
-      $defs: draft.$defs,
+      $defs,
       anyOf: [
         { type: 'string' },
         ref('TextContent'),

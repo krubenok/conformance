@@ -18,7 +18,7 @@ export class TypedResultsScenario implements ClientScenario {
   readonly source = { introducedIn: DRAFT_PROTOCOL_VERSION } as const;
   description = `SEP-0000 unified typed results. Advertise typed_lookup (integer or null, returns zero, rejects fail:true),
   typed_notify (returns null), and typed_query (dynamic, returns an empty array of records with integer id fields).
-  typed_media echoes an image using urn:mcp:image. Include outputSchema on each and a runtime schema on every terminal result.`;
+  typed_media echoes an image using urn:mcp:image, retaining priority and removing annotations.audience. Include outputSchema on each and a runtime schema on every terminal result.`;
 
   async run(ctx: RunContext): Promise<ConformanceCheck[]> {
     return withTypedResults(() => this.exercise(ctx));
@@ -52,6 +52,7 @@ export class TypedResultsScenario implements ClientScenario {
       const schemas = new Map<string, ObjectValue>();
       const image = {
         type: 'image',
+        annotations: { priority: 0.5 },
         mimeType: 'image/png',
         data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
       };
@@ -86,6 +87,7 @@ export class TypedResultsScenario implements ClientScenario {
         conn.request<ObjectValue>('tools/call', { name, arguments: args });
       const terminal = (wire: ObjectValue) =>
         'result' in wire &&
+        !(object(wire.annotations) && 'audience' in wire.annotations) &&
         object(wire.resultSchema) &&
         !('content' in wire || 'structuredContent' in wire) &&
         (wire.resultType === undefined || wire.resultType === 'complete');
@@ -96,7 +98,14 @@ export class TypedResultsScenario implements ClientScenario {
           async () => {
             const wire = await call(
               name,
-              name === 'typed_media' ? { image } : {}
+              name === 'typed_media'
+                ? {
+                    image: {
+                      ...image,
+                      annotations: { ...image.annotations, audience: ['user'] }
+                    }
+                  }
+                : {}
             );
             const output = schemas.get(name);
             if (

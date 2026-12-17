@@ -60,3 +60,18 @@ it('keeps inline schema documents separate and rejects conflicting or unresolved
     validateTypedValue({}, { $ref: 'https://example.invalid/schema' }, [])
   ).toThrow();
 });
+
+it('excludes audience from nested MCP content while preserving domain fields', () => {
+  const schema = { type: 'array', items: { $ref: 'urn:mcp:content-block' } };
+  const block = {
+    type: 'resource_link',
+    name: 'example',
+    uri: 'file:///example'
+  };
+  const annotations = { audience: ['user'] };
+  expect(() => validateTypedValue({}, schema, [block])).not.toThrow();
+  expect(() =>
+    validateTypedValue({}, schema, [{ ...block, annotations }])
+  ).toThrow();
+  expect(() => validateTypedValue({}, {}, { annotations })).not.toThrow();
+});

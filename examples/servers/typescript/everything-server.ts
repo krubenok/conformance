@@ -1723,9 +1723,14 @@ app.post('/mcp', async (req, res) => {
         | undefined;
       const requestState = params.requestState as string | undefined;
 
+      const image =
+        name === 'typed_media'
+          ? structuredClone(params.arguments?.image)
+          : undefined;
+      if (image?.annotations) delete image.annotations.audience;
       const typedResults: Record<string, object> = {
         typed_media: {
-          result: params.arguments?.image,
+          result: image,
           resultSchema: { $ref: 'urn:mcp:image' }
         },
         typed_lookup: params.arguments?.fail

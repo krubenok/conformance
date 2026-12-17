@@ -20,6 +20,9 @@ it('isolates the proposed tool envelope from other draft traffic', async () => {
   const valid = { result: null, resultSchema: { type: 'null' } };
   await withTypedResults(async () => {
     expect(errors(valid)).toEqual([]);
+    expect(
+      errors({ ...valid, annotations: { audience: ['user'] } })
+    ).not.toEqual([]);
     expect(errors({ ...valid, content: [] })).not.toEqual([]);
     expect(errors({ resultSchema: {} })).not.toEqual([]);
   });

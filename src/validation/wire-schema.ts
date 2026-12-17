@@ -154,6 +154,7 @@ function compileSpec(specVersion: SpecVersion): CompiledSpec {
             ...base.properties,
             content: false,
             structuredContent: false,
+            annotations: { type: 'object', properties: { audience: false } },
             result: true,
             resultSchema: { type: 'object' }
           }
