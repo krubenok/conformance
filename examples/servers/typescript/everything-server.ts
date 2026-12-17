@@ -1436,6 +1436,33 @@ app.post('/mcp', async (req, res) => {
             tools: [
               ...fromServer.tools,
               {
+                name: 'typed_media',
+                inputSchema: {
+                  type: 'object',
+                  properties: { image: { $ref: 'urn:mcp:image' } },
+                  required: ['image']
+                },
+                outputSchema: { $ref: 'urn:mcp:image' }
+              },
+              {
+                name: 'typed_lookup',
+                inputSchema: {
+                  type: 'object',
+                  properties: { fail: { type: 'boolean' } }
+                },
+                outputSchema: { anyOf: [{ type: 'integer' }, { type: 'null' }] }
+              },
+              {
+                name: 'typed_notify',
+                inputSchema: { type: 'object' },
+                outputSchema: { type: 'null' }
+              },
+              {
+                name: 'typed_query',
+                inputSchema: { type: 'object' },
+                outputSchema: {}
+              },
+              {
                 name: 'test_missing_capability',
                 description: 'Test tool requiring sampling',
                 inputSchema: { type: 'object', properties: {} }
@@ -1497,7 +1524,7 @@ app.post('/mcp', async (req, res) => {
                 description: 'Diagnostic logging validator tool',
                 inputSchema: { type: 'object', properties: {} }
               }
-            ],
+            ].map((tool) => ({ outputSchema: {}, ...tool })),
             // SEP-2549 caching hints are required on cacheable list results.
             ttlMs: 300000,
             cacheScope: 'public'
@@ -1696,6 +1723,52 @@ app.post('/mcp', async (req, res) => {
         | undefined;
       const requestState = params.requestState as string | undefined;
 
+      const image =
+        name === 'typed_media'
+          ? structuredClone(params.arguments?.image)
+          : undefined;
+      if (image?.annotations) delete image.annotations.audience;
+      const typedResults: Record<string, object> = {
+        typed_media: {
+          result: image,
+          resultSchema: { $ref: 'urn:mcp:image' }
+        },
+        typed_lookup: params.arguments?.fail
+          ? {
+              isError: true,
+              result: 'Lookup rejected',
+              resultSchema: { type: 'string' }
+            }
+          : { result: 0, resultSchema: { type: 'integer' } },
+        typed_notify: { result: null, resultSchema: { type: 'null' } },
+        typed_query: {
+          result: [],
+          resultSchema: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { id: { type: 'integer' } },
+              required: ['id']
+            }
+          }
+        }
+      };
+      if (Object.hasOwn(typedResults, name)) {
+        return res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { resultType: 'complete', ...typedResults[name] }
+        });
+      }
+      // The legacy dispatch client wraps missing tools in content + isError.
+      // Keep the typed fixture namespace on the protocol error channel.
+      if (typeof name === 'string' && name.startsWith('typed_')) {
+        return res.json({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32602, message: 'Unknown tool' }
+        });
+      }
       if (name === 'test_missing_capability') {
         const clientCaps = meta['io.modelcontextprotocol/clientCapabilities'];
 

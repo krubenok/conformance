@@ -12,6 +12,7 @@
  * consolidating all the individual test clients into one.
  */
 
+import { validateTypedValue } from '../../../src/scenarios/typed-validator.js';
 import { fileURLToPath } from 'url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -285,6 +286,39 @@ async function runJsonSchema2020_12PreservationClient(
     await transport.close();
   }
 }
+
+registerScenario('typed-results-client', async (serverUrl) => {
+  const first = await statelessRequest(serverUrl, 'tools/list');
+  const page = await statelessRequest(serverUrl, 'tools/list', {
+    cursor: first.nextCursor
+  });
+  const outcomes: Record<string, unknown> = {};
+  for (const tool of page.tools) {
+    const wire = await statelessRequest(serverUrl, 'tools/call', {
+      name: tool.name,
+      arguments: {}
+    });
+    try {
+      if (wire.isError === true) {
+        outcomes[tool.name] =
+          typeof wire.result === 'string' &&
+          wire.resultSchema?.type === 'string' &&
+          Object.keys(wire.resultSchema).length === 1
+            ? 'tool-error'
+            : 'rejected';
+      } else {
+        validateTypedValue(tool.outputSchema, wire.resultSchema, wire.result);
+        outcomes[tool.name] = wire.result;
+      }
+    } catch {
+      outcomes[tool.name] = 'rejected';
+    }
+  }
+  await statelessRequest(serverUrl, 'tools/call', {
+    name: 'report',
+    arguments: outcomes
+  });
+});
 
 registerScenario(
   'json-schema-2020-12-preservation',
