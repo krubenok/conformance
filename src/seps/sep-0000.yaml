@@ -3,24 +3,44 @@ sep: 0000
 spec_url: https://github.com/krubenok/modelcontextprotocol/blob/sep/unified-typed-tool-results/seps/0000-unified-typed-tool-results.md#specification
 requirements:
   - check: sep-0000-discovery
-    text: Every Tool MUST include an object-valued outputSchema.
+    text: Every Tool in tools/list MUST include an object-valued outputSchema.
   - check: sep-0000-lookup
     text: Successful values MUST validate against both schemas. The server SHOULD narrow an unambiguous union.
   - check: sep-0000-notify
     text: Terminal results MUST contain result (including null) and resultSchema and omit both legacy fields.
   - check: sep-0000-query
     text: Successful dynamic results MUST validate against both schemas, including an empty array.
+  - check: sep-0000-media
+    text: Validators MUST preload the built-in offline registry. The image fixture uses urn:mcp:image in input, discovery and the repeated inline runtime schema.
   - check: sep-0000-execution-error
     text: Execution failures MUST return isError true, a string and exactly the string schema.
   - check: sep-0000-unknown
     text: Unknown tools MUST return JSON-RPC -32602.
   - text: Authors SHOULD declare the most specific stable shape available.
     excluded: Author intent and stability cannot be determined from a wire sample.
-  - text: Clients MUST reject malformed envelopes and validate success against both schemas before delivery.
-    excluded: Internal validation before model delivery is exercised by the SDK consumer tests. A separate client scenario is still needed for observable rejection.
-  - text: Clients MUST check string errors and skip the success schema.
-    excluded: The internal choice of validators is exercised in SDK tests. Client error delivery needs a companion client scenario.
-  - text: Validators MUST resolve references offline and reject unresolved references.
-    excluded: Network policy is internal. See SEP-2106 for the network probe and the SDK tests for unresolved references.
-  - text: Hosts MUST exclude metadata from program and model values and ignore audience hints.
-    excluded: Model context and sandbox routing are host decisions outside the MCP wire.
+  - check: sep-0000-client-fetch
+    text: Clients MUST fetch missing tool definitions before invocation and pin them across pagination and input rounds. The wire check covers discovery order and pagination. The SDK input-round test covers snapshot lifetime.
+  - check: sep-0000-client-once
+    text: Clients MUST NOT automatically retry side effects after validation failure.
+  - check: sep-0000-client-value
+    text: Clients MUST validate the value against the pinned schema and resolve its absolute identifier locally.
+  - check: sep-0000-client-both
+    text: Clients MUST reject values violating either the advertised or runtime schema before delivery.
+  - check: sep-0000-client-isolation
+    text: Validators MUST reject unresolved references, including IDs belonging to other tools.
+  - check: sep-0000-client-registry
+    text: Validators MUST reject conflicting identifiers and protect the immutable registry.
+  - check: sep-0000-client-error
+    text: Clients MUST check string errors and skip the success schema.
+  - text: Clients SHOULD invalidate generated stubs after schema changes.
+    excluded: Stub generation is optional and local to the host. The prototype fetches fresh definitions for each invocation.
+  - text: Validators MUST resolve references offline and MUST NOT use a bare root reference as a discovery shortcut.
+    excluded: Network access is covered separately by SEP-2106. Bare root and relative references are negative validator unit tests because the fixture only sends structurally valid envelopes.
+  - text: Hosts MUST exclude metadata from model and program values and ignore audience hints.
+    excluded: The native value check excludes the metadata envelope. Host routing and model context are outside the wire.
+  - text: Implementations MUST NOT infer typed support from an empty schema. Servers SHOULD separate private UI state before migration.
+    excluded: The adopting revision has no assigned number. The SDK tests mismatched revision metadata. Private UI state is application-specific.
+  - text: Implementations MUST scope caches and treat schemas and results as untrusted. Validators SHOULD limit resources.
+    excluded: Cache internals and resource budgets are local. The client isolation check exercises tool boundaries.
+  - text: Hosts MUST validate before rendering, SHOULD avoid secrets in errors and MUST NOT infer action authority from successful validation.
+    excluded: Rendering, secret classification and authorization are host policy outside MCP traffic.

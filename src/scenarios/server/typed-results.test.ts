@@ -43,7 +43,8 @@ it('rejects a broken server even when each value has the expected JSON shape', a
             tools: [
               { name: 'typed_lookup', outputSchema: { type: 'string' } },
               { name: 'typed_notify', outputSchema: { type: 'null' } },
-              { name: 'typed_query', outputSchema: {} }
+              { name: 'typed_query', outputSchema: {} },
+              { name: 'typed_media', outputSchema: { $ref: 'urn:mcp:image' } }
             ]
           } as R;
         switch (params?.name) {
@@ -71,6 +72,7 @@ it('rejects a broken server even when each value has the expected JSON shape', a
     'sep-0000-lookup',
     'sep-0000-notify',
     'sep-0000-query',
+    'sep-0000-media',
     'sep-0000-execution-error'
   ]);
 });

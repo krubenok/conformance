@@ -1436,6 +1436,15 @@ app.post('/mcp', async (req, res) => {
             tools: [
               ...fromServer.tools,
               {
+                name: 'typed_media',
+                inputSchema: {
+                  type: 'object',
+                  properties: { image: { $ref: 'urn:mcp:image' } },
+                  required: ['image']
+                },
+                outputSchema: { $ref: 'urn:mcp:image' }
+              },
+              {
                 name: 'typed_lookup',
                 inputSchema: {
                   type: 'object',
@@ -1515,7 +1524,7 @@ app.post('/mcp', async (req, res) => {
                 description: 'Diagnostic logging validator tool',
                 inputSchema: { type: 'object', properties: {} }
               }
-            ],
+            ].map((tool) => ({ outputSchema: {}, ...tool })),
             // SEP-2549 caching hints are required on cacheable list results.
             ttlMs: 300000,
             cacheScope: 'public'
@@ -1715,6 +1724,10 @@ app.post('/mcp', async (req, res) => {
       const requestState = params.requestState as string | undefined;
 
       const typedResults: Record<string, object> = {
+        typed_media: {
+          result: params.arguments?.image,
+          resultSchema: { $ref: 'urn:mcp:image' }
+        },
         typed_lookup: params.arguments?.fail
           ? {
               isError: true,
@@ -1725,7 +1738,14 @@ app.post('/mcp', async (req, res) => {
         typed_notify: { result: null, resultSchema: { type: 'null' } },
         typed_query: {
           result: [],
-          resultSchema: { type: 'array', items: { type: 'integer' } }
+          resultSchema: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { id: { type: 'integer' } },
+              required: ['id']
+            }
+          }
         }
       };
       if (Object.hasOwn(typedResults, name)) {

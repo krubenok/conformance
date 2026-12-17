@@ -43,6 +43,7 @@ import {
   ToolsCallEmbeddedResourceScenario
 } from './server/tools';
 
+import { TypedClientScenario } from './client/typed-results';
 import { TypedResultsScenario } from './server/typed-results';
 import { JsonSchema2020_12Scenario } from './server/json-schema-2020-12';
 
@@ -342,6 +343,7 @@ const scenariosList: Scenario[] = [
 
   // JSON Schema 2020-12 client-side keyword preservation (SEP-1613, SEP-2106)
   new JsonSchema2020_12PreservationScenario(),
+  new TypedClientScenario(),
 
   // SEP-2640 skills, client side. The harness is the server and grades what
   // the client requests, which is how the retrieval-policy MUSTs become
