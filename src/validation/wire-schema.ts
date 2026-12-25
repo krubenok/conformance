@@ -16,6 +16,19 @@ import schema2025_06_18 from '../spec-types/2025-06-18.schema.json';
 import schema2025_11_25 from '../spec-types/2025-11-25.schema.json';
 import schemaDraft from '../spec-types/draft.schema.json';
 
+// Remove this scenario-local dialect when the SEP reaches the vendored draft.
+// Concurrent scenarios continue to require the published content array.
+const typedResults = new AsyncLocalStorage<boolean>();
+export const TYPED_REVISION = 'draft-sep-3676';
+export function wireRevision(version: SpecVersion): string {
+  return version === DRAFT_PROTOCOL_VERSION && typedResults.getStore()
+    ? TYPED_REVISION
+    : version;
+}
+export function withTypedResults<T>(fn: () => Promise<T>): Promise<T> {
+  return typedResults.run(true, fn);
+}
+
 export type WireOrigin = 'harness' | 'implementation';
 
 export interface WireMessageInfo {
@@ -129,7 +142,53 @@ function compileSpec(specVersion: SpecVersion): CompiledSpec {
   ajv.addFormat('byte', true);
 
   const schemaId = `mcp://${schemaDirFor(specVersion)}/schema.json`;
-  ajv.addSchema({ ...schema, $id: schemaId });
+  if (specVersion === DRAFT_PROTOCOL_VERSION) {
+    const base = schemaDraft.$defs.CallToolResult;
+    ajv.addSchema({
+      ...schemaDraft,
+      $id: schemaId,
+      $defs: {
+        ...schemaDraft.$defs,
+        TypedListToolsResult: {
+          ...schemaDraft.$defs.ListToolsResult,
+          properties: {
+            ...schemaDraft.$defs.ListToolsResult.properties,
+            tools: {
+              type: 'array',
+              items: {
+                allOf: [
+                  { $ref: '#/$defs/Tool' },
+                  {
+                    type: 'object',
+                    required: ['outputSchema'],
+                    properties: { outputSchema: { type: 'object' } }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        TypedCallToolResult: {
+          ...base,
+          required: [
+            ...base.required.filter((k) => k !== 'content'),
+            'result',
+            'resultSchema'
+          ],
+          properties: {
+            ...base.properties,
+            content: false,
+            structuredContent: false,
+            annotations: { type: 'object', properties: { audience: false } },
+            result: true,
+            resultSchema: { type: 'object' }
+          }
+        }
+      }
+    });
+  } else {
+    ajv.addSchema({ ...schema, $id: schemaId });
+  }
 
   const defsKey: '$defs' | 'definitions' =
     '$defs' in schema ? '$defs' : 'definitions';
@@ -227,6 +286,13 @@ export function wireSchemaErrors(
 ): string[] {
   const spec = compileSpec(specVersion);
   const validateAgainst = (defName: string, value: unknown): string[] => {
+    if (
+      specVersion === DRAFT_PROTOCOL_VERSION &&
+      (defName === 'CallToolResult' || defName === 'ListToolsResult') &&
+      typedResults.getStore()
+    ) {
+      defName = 'Typed' + defName;
+    }
     const validate = spec.validatorFor(defName);
     return validate(value) ? [] : formatErrors(defName, validate.errors);
   };

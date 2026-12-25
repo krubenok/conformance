@@ -22,7 +22,7 @@
 
 import { DRAFT_PROTOCOL_VERSION, type SpecVersion } from '../types';
 import type { JSONRPCNotification } from '../spec-types/2025-11-25';
-import { validateWireMessage } from '../validation/wire-schema';
+import { validateWireMessage, wireRevision } from '../validation/wire-schema';
 import { JsonRpcError, type Connection, type ConnectOptions } from './index';
 
 export interface JsonRpcResponse {
@@ -99,7 +99,9 @@ export function buildStandardHeaders(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json, text/event-stream',
-    'MCP-Protocol-Version': options.specVersion ?? DRAFT_PROTOCOL_VERSION,
+    'MCP-Protocol-Version': wireRevision(
+      options.specVersion ?? DRAFT_PROTOCOL_VERSION
+    ),
     'Mcp-Method': method
   };
   const name = mcpNameForRequest(method, params);
@@ -134,7 +136,7 @@ export function withRequestMeta(
   return {
     ...params,
     _meta: {
-      'io.modelcontextprotocol/protocolVersion': specVersion,
+      'io.modelcontextprotocol/protocolVersion': wireRevision(specVersion),
       'io.modelcontextprotocol/clientInfo': CONFORMANCE_CLIENT_INFO,
       'io.modelcontextprotocol/clientCapabilities': DEFAULT_CLIENT_CAPABILITIES,
       ...(params?._meta as Record<string, unknown> | undefined)
