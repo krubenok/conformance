@@ -37,20 +37,31 @@ it('detects premature calls, retries and clients that trust every response', asy
         arguments: { ...outcomes, log: JSON.stringify(outcomes.log) }
       });
     });
+    const failed = scenario
+      .getChecks()
+      .filter((check) => check.status === 'FAILURE')
+      .map((check) => check.name);
+    expect(failed).toEqual(
+      expect.arrayContaining([
+        'fetch',
+        'once',
+        'pin',
+        'log',
+        'both',
+        'isolation',
+        'registry',
+        'error',
+        'bad-error',
+        'envelope',
+        'offline',
+        'version',
+        'media',
+        'audience'
+      ])
+    );
     expect(
-      scenario
-        .getChecks()
-        .filter((c) => c.status === 'FAILURE')
-        .map((c) => c.name)
-    ).toEqual([
-      'fetch',
-      'once',
-      'log',
-      'both',
-      'isolation',
-      'registry',
-      'error'
-    ]);
+      scenario.getChecks().find((check) => check.name === 'refresh')?.status
+    ).toBe('WARNING');
   } finally {
     await scenario.stop();
   }
@@ -83,4 +94,33 @@ it('excludes audience from nested MCP content while preserving domain fields', (
     validateTypedValue({}, schema, [{ ...block, annotations }])
   ).toThrow();
   expect(() => validateTypedValue({}, {}, { annotations })).not.toThrow();
+});
+
+it('checks inactive definitions without interpreting examples as schemas', () => {
+  const id = 'urn:example:shared';
+  const def = { $defs: { row: { $id: id, type: 'object' } } };
+  expect(() =>
+    validateTypedValue({}, { $defs: { unused: { $ref: id } } }, 0)
+  ).toThrow();
+  expect(() =>
+    validateTypedValue(
+      def,
+      { $defs: { other: { $id: id, type: 'number' } } },
+      0
+    )
+  ).toThrow();
+  expect(() =>
+    validateTypedValue(def, { examples: [{ $id: id, $ref: 'missing' }] }, 0)
+  ).not.toThrow();
+  expect(() =>
+    validateTypedValue(
+      {},
+      {
+        type: 'array',
+        items: { $ref: '#/$defs/i' },
+        $defs: { i: { type: 'integer' } }
+      },
+      [1]
+    )
+  ).not.toThrow();
 });

@@ -19,6 +19,12 @@ import schemaDraft from '../spec-types/draft.schema.json';
 // Remove this scenario-local dialect when the SEP reaches the vendored draft.
 // Concurrent scenarios continue to require the published content array.
 const typedResults = new AsyncLocalStorage<boolean>();
+export const TYPED_REVISION = 'draft-sep-3676';
+export function wireRevision(version: SpecVersion): string {
+  return version === DRAFT_PROTOCOL_VERSION && typedResults.getStore()
+    ? TYPED_REVISION
+    : version;
+}
 export function withTypedResults<T>(fn: () => Promise<T>): Promise<T> {
   return typedResults.run(true, fn);
 }
@@ -143,6 +149,25 @@ function compileSpec(specVersion: SpecVersion): CompiledSpec {
       $id: schemaId,
       $defs: {
         ...schemaDraft.$defs,
+        TypedListToolsResult: {
+          ...schemaDraft.$defs.ListToolsResult,
+          properties: {
+            ...schemaDraft.$defs.ListToolsResult.properties,
+            tools: {
+              type: 'array',
+              items: {
+                allOf: [
+                  { $ref: '#/$defs/Tool' },
+                  {
+                    type: 'object',
+                    required: ['outputSchema'],
+                    properties: { outputSchema: { type: 'object' } }
+                  }
+                ]
+              }
+            }
+          }
+        },
         TypedCallToolResult: {
           ...base,
           required: [
@@ -263,10 +288,10 @@ export function wireSchemaErrors(
   const validateAgainst = (defName: string, value: unknown): string[] => {
     if (
       specVersion === DRAFT_PROTOCOL_VERSION &&
-      defName === 'CallToolResult' &&
+      (defName === 'CallToolResult' || defName === 'ListToolsResult') &&
       typedResults.getStore()
     ) {
-      defName = 'TypedCallToolResult';
+      defName = 'Typed' + defName;
     }
     const validate = spec.validatorFor(defName);
     return validate(value) ? [] : formatErrors(defName, validate.errors);

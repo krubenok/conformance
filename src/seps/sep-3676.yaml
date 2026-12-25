@@ -1,51 +1,87 @@
 sep: 3676
 spec_url: https://github.com/krubenok/modelcontextprotocol/blob/sep/unified-typed-tool-results/seps/3676-unified-typed-tool-results.md#specification
 requirements:
+  - check: sep-3676-revision
+    text: Use the negotiated revision to select the wire contract. The fixture uses draft-sep-3676 until an adopting revision is assigned.
   - check: sep-3676-discovery
-    text: Every Tool in tools/list MUST include an object-valued outputSchema.
+    text: Every tool on every discovery page MUST include an object-valued outputSchema. The input root stays an object.
+  - check: sep-3676-dialect
+    text: Schemas MUST use JSON Schema 2020-12. Resolve input and output references offline, including built-ins.
   - check: sep-3676-lookup
-    text: Successful values MUST validate against both schemas. The server SHOULD narrow an unambiguous union.
+    text: A successful result MUST validate against outputSchema and resultSchema, including zero in a nullable union.
+  - check: sep-3676-narrow
+    text: The server SHOULD narrow an unambiguous union to the selected branch.
   - check: sep-3676-notify
-    text: Terminal results MUST contain result (including null) and resultSchema and omit both legacy fields.
+    text: Terminal results MUST include result even for null, include resultSchema and omit both legacy fields.
   - check: sep-3676-log
-    text: A successful string MUST be the returned value and validate against both schemas. The log fixture includes a newline.
-  - check: sep-3676-client-log
-    text: A programmatic call MUST return the native string without the envelope or metadata.
-  - text: Direct chat hosts SHOULD present decoded strings and execution messages directly unless policy requires another representation.
-    excluded: The wire exposes the string, but the harness cannot observe the model input or local presentation policy.
+    text: A successful string MUST validate against both schemas. The fixture returns a multiline string.
   - check: sep-3676-query
-    text: Successful dynamic results MUST validate against both schemas, including an empty array.
+    text: Dynamic results MUST satisfy both schemas. A more specific runtime schema is optional for empty rows.
   - check: sep-3676-media
-    text: Validators MUST preload the built-in offline registry. Tool results MUST omit annotations.audience, including on MCP blocks. The image fixture uses urn:mcp:image in input, discovery and the repeated inline runtime schema.
+    text: Tool results MUST omit annotations.audience on MCP blocks, even when a valid argument carries it. Unrelated priority is retained by this fixture.
+  - check: sep-3676-record
+    text: Fixed schemas repeat inline or by absolute ID. A domain record may use a field named audience.
+  - check: sep-3676-mixed
+    text: Validators MUST support all five offline identifiers, plain strings and legacy TextContent within a mixed array.
+  - check: sep-3676-empty
+    text: A runtime schema describing an empty tuple MUST validate the returned empty array.
+  - check: sep-3676-pause
+    text: The typed envelope applies only to terminal responses. The diagnostic tool requests more input before returning 42.
   - check: sep-3676-execution-error
-    text: Execution failures MUST return isError true, a string and exactly the string schema.
+    text: Business-rule failures MUST return isError true, a string result and exactly the string schema.
+  - check: sep-3676-argument-error
+    text: Invalid arguments MUST use the same execution error envelope.
+  - check: sep-3676-input-media
+    text: Enforce the offline image schema on input and return an execution error for malformed images.
+  - check: sep-3676-input-mixed
+    text: Enforce the offline content-block schema on input and reject malformed nested resource links.
   - check: sep-3676-unknown
     text: Unknown tools MUST return JSON-RPC -32602.
-  - text: Authors SHOULD declare the most specific stable shape available.
-    excluded: Author intent and stability cannot be determined from a wire sample.
   - check: sep-3676-client-fetch
-    text: Clients MUST fetch missing tool definitions before invocation and pin them across pagination and input rounds. The wire check covers discovery order and pagination. The SDK input-round test covers snapshot lifetime.
+    text: Clients MUST fetch missing definitions before dispatch, including definitions on later pages.
   - check: sep-3676-client-once
-    text: Clients MUST NOT automatically retry side effects after validation failure.
+    text: Clients MUST NOT automatically replay side effects to recover from validation failures.
+  - check: sep-3676-client-pin
+    text: Clients MUST pin the invocation schema across pagination and input rounds while the catalog changes.
+  - check: sep-3676-client-refresh
+    text: Clients SHOULD invalidate stale stubs on schema changes. The fixture requests an explicit refresh and a new invocation.
   - check: sep-3676-client-value
-    text: Clients MUST validate the value against the pinned schema and resolve its absolute identifier locally.
+    text: Resolve an absolute discovery ID with a fragment and expose the native value without host metadata.
+  - check: sep-3676-client-log
+    text: Return a decoded multiline string without the envelope or UI metadata to a program.
+  - check: sep-3676-client-inline
+    text: Identical inline repetition of an absolute ID is valid. Preserve false.
+  - check: sep-3676-client-dynamic
+    text: Preserve native null and empty arrays with per-call types.
+  - check: sep-3676-client-media
+    text: Preload all five identifiers, validate tuple members, reject invalid media and keep block metadata out of program values.
+  - check: sep-3676-client-audience
+    text: Reject audience annotations on the envelope and nested MCP blocks while accepting application fields.
+  - check: sep-3676-client-envelope
+    text: Clients MUST reject terminal envelopes missing result, resultSchema or an object-valued schema.
+  - check: sep-3676-client-version
+    text: Clients MUST reject legacy and mixed responses in the adopting revision.
   - check: sep-3676-client-both
-    text: Clients MUST reject values violating either the advertised or runtime schema before delivery.
+    text: Reject separate violations of outputSchema and resultSchema before any successful delivery.
   - check: sep-3676-client-isolation
-    text: Validators MUST reject unresolved references, including IDs belonging to other tools.
+    text: Reject cross-tool references, relative discovery IDs and bare root shortcuts.
+  - check: sep-3676-client-offline
+    text: Resolve references offline and reject unresolved targets even in unused definitions. The mock counts access to a local reference trap.
   - check: sep-3676-client-registry
-    text: Validators MUST reject conflicting identifiers and protect the immutable registry.
+    text: Reject conflicting root and nested IDs and attempts to redefine an immutable built-in in a nested definition.
   - check: sep-3676-client-error
-    text: Clients MUST check string errors and skip the success schema.
-  - text: Clients SHOULD invalidate generated stubs after schema changes.
-    excluded: Stub generation is optional and local to the host. The prototype fetches fresh definitions for each invocation.
-  - text: Validators MUST resolve references offline and MUST NOT use a bare root reference as a discovery shortcut.
-    excluded: Network access is covered separately by SEP-2106. Bare root and relative references are negative validator unit tests because the fixture only sends structurally valid envelopes.
-  - text: Hosts MUST exclude metadata from model and program values.
-    excluded: The native value check excludes the metadata envelope. Host routing and model context are outside the wire.
-  - text: Implementations MUST NOT infer typed support from an empty schema. Servers SHOULD separate private UI state before migration.
-    excluded: The adopting revision has no assigned number. The SDK tests mismatched revision metadata. Private UI state is application-specific.
-  - text: Implementations MUST scope caches and treat schemas and results as untrusted. Validators SHOULD limit resources.
-    excluded: Cache internals and resource budgets are local. The client isolation check exercises tool boundaries.
-  - text: Hosts MUST validate before rendering, SHOULD avoid secrets in errors and MUST NOT infer action authority from successful validation.
-    excluded: Rendering, secret classification and authorization are host policy outside MCP traffic.
+    text: Validate execution errors outside the success schema and surface them as catchable exceptions.
+  - check: sep-3676-client-bad-error
+    text: Reject a non-string error result or an error schema with extra members.
+  - text: Authors SHOULD declare the most specific stable shape, migrate reviewed domain fields and separate private UI state.
+    excluded: Stability, domain semantics and private state cannot be inferred from one tool invocation.
+  - text: Hosts SHOULD present decoded strings directly and extract schema-identified media. Hosts MUST prevent metadata leakage and restrict program output to explicit emissions.
+    excluded: The client scenario observes program values. Model context, presentation and sandbox APIs are local to the host and exercised separately.
+  - text: MCP Apps hosts deliver UI metadata to an authorized iframe according to ext-apps.
+    excluded: The extension manages iframe authorization and delivery. Core tool messages do not establish an iframe.
+  - text: Implementations MUST NOT infer support from an empty schema and SHOULD support legacy shapes on earlier revisions.
+    excluded: The scenarios require the proposed revision. SDK transport tests cover negotiated downgrade, mixed versions and disabled previews.
+  - text: Implementations MUST isolate caches by server, authorization, revision and tool definition. Validators SHOULD bound resource use.
+    excluded: The isolation and pin checks cover tool boundaries. Credential changes, cache internals and local resource policies need SDK tests.
+  - text: Hosts MUST validate before rendering, SHOULD avoid secrets in errors and MUST NOT infer action authority from schema validation.
+    excluded: Content policy, secret classification, rendering and authorization decisions are host responsibilities.

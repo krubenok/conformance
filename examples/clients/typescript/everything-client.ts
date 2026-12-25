@@ -12,6 +12,7 @@
  * consolidating all the individual test clients into one.
  */
 
+import { TYPED_REVISION } from '../../../src/validation/wire-schema.js';
 import { validateTypedValue } from '../../../src/scenarios/typed-validator.js';
 import { fileURLToPath } from 'url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -120,10 +121,11 @@ let _nextStatelessId = 1;
 async function statelessRequest(
   serverUrl: string,
   method: string,
-  params: Record<string, unknown> = {}
+  params: Record<string, unknown> = {},
+  version = STATELESS_PROTOCOL_VERSION
 ): Promise<any> {
   const _meta = {
-    'io.modelcontextprotocol/protocolVersion': STATELESS_PROTOCOL_VERSION,
+    'io.modelcontextprotocol/protocolVersion': version,
     ...STATELESS_META_BASE,
     ...((params._meta as object | undefined) ?? {})
   };
@@ -134,7 +136,7 @@ async function statelessRequest(
       // Servers built on the SDK's StreamableHTTPServerTransport reject
       // requests that don't accept both JSON and SSE responses.
       Accept: 'application/json, text/event-stream',
-      'MCP-Protocol-Version': STATELESS_PROTOCOL_VERSION
+      'MCP-Protocol-Version': version
     },
     body: JSON.stringify({
       jsonrpc: '2.0',
@@ -288,36 +290,62 @@ async function runJsonSchema2020_12PreservationClient(
 }
 
 registerScenario('typed-results-client', async (serverUrl) => {
-  const first = await statelessRequest(serverUrl, 'tools/list');
-  const page = await statelessRequest(serverUrl, 'tools/list', {
-    cursor: first.nextCursor
-  });
-  const outcomes: Record<string, unknown> = {};
-  for (const tool of page.tools) {
-    const wire = await statelessRequest(serverUrl, 'tools/call', {
-      name: tool.name,
-      arguments: {}
-    });
+  const send = (method: string, params: Record<string, unknown> = {}) =>
+    statelessRequest(serverUrl, method, params, TYPED_REVISION);
+  async function discover() {
+    const first = await send('tools/list');
+    const page = await send('tools/list', { cursor: first.nextCursor });
+    return page.tools as {
+      name: string;
+      outputSchema: Record<string, unknown>;
+    }[];
+  }
+  async function invoke({
+    name,
+    outputSchema
+  }: {
+    name: string;
+    outputSchema: Record<string, unknown>;
+  }) {
+    let wire = await send('tools/call', { name, arguments: {} });
+    if (wire.resultType === 'input_required')
+      wire = await send('tools/call', {
+        name,
+        arguments: {},
+        requestState: wire.requestState
+      });
     try {
-      if (wire.isError === true) {
-        outcomes[tool.name] =
-          typeof wire.result === 'string' &&
-          wire.resultSchema?.type === 'string' &&
+      if (
+        wire.resultType !== 'complete' ||
+        !('result' in wire) ||
+        'content' in wire ||
+        'structuredContent' in wire ||
+        !wire.resultSchema ||
+        typeof wire.resultSchema !== 'object' ||
+        Array.isArray(wire.resultSchema) ||
+        wire.annotations?.audience !== undefined
+      )
+        return 'rejected';
+      if (wire.isError === true)
+        return typeof wire.result === 'string' &&
+          wire.resultSchema.type === 'string' &&
           Object.keys(wire.resultSchema).length === 1
-            ? 'tool-error'
-            : 'rejected';
-      } else {
-        validateTypedValue(tool.outputSchema, wire.resultSchema, wire.result);
-        outcomes[tool.name] = wire.result;
-      }
+          ? 'tool-error'
+          : 'rejected';
+      validateTypedValue(outputSchema, wire.resultSchema, wire.result);
+      if (name === 'mixed')
+        for (const block of wire.result)
+          if (typeof block === 'object' && block) delete block._meta;
+      return wire.result;
     } catch {
-      outcomes[tool.name] = 'rejected';
+      return 'rejected';
     }
   }
-  await statelessRequest(serverUrl, 'tools/call', {
-    name: 'report',
-    arguments: outcomes
-  });
+  const outcomes: Record<string, unknown> = {};
+  for (const tool of await discover()) outcomes[tool.name] = await invoke(tool);
+  const refreshed = (await discover()).find((t) => t.name === 'pin');
+  if (refreshed) outcomes.pinAgain = await invoke(refreshed);
+  await send('tools/call', { name: 'report', arguments: outcomes });
 });
 
 registerScenario(

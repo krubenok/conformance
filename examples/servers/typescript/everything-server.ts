@@ -8,6 +8,11 @@
  * we use tool() instead of registerTool() as there is a bug with logging in registerTool().
  */
 
+import { TYPED_REVISION } from '../../../src/validation/wire-schema.js';
+import {
+  ref,
+  validateDefinition
+} from '../../../src/scenarios/typed-validator.js';
 import {
   McpServer,
   ResourceTemplate
@@ -1273,6 +1278,71 @@ function sendStatelessJson(
   return res.json(normalizeStatelessResponse(method, payload));
 }
 
+// The experimental revision exposes a separate diagnostic catalog.
+// Existing versions retain their own tool shapes and handlers.
+const typedCatalog = [
+  {
+    name: 'typed_media',
+    inputSchema: {
+      type: 'object',
+      properties: { image: { $ref: 'urn:mcp:image' } },
+      required: ['image']
+    },
+    outputSchema: { $ref: 'urn:mcp:image' }
+  },
+  {
+    name: 'typed_lookup',
+    inputSchema: {
+      type: 'object',
+      properties: { fail: { type: 'boolean' } }
+    },
+    outputSchema: { anyOf: [{ type: 'integer' }, { type: 'null' }] }
+  },
+  {
+    name: 'typed_log',
+    inputSchema: { type: 'object' },
+    outputSchema: { type: 'string' }
+  },
+  {
+    name: 'typed_notify',
+    inputSchema: { type: 'object' },
+    outputSchema: { type: 'null' }
+  },
+  {
+    name: 'typed_query',
+    inputSchema: { type: 'object' },
+    outputSchema: {}
+  },
+
+  {
+    name: 'typed_record',
+    inputSchema: { type: 'object' },
+    outputSchema: {
+      $id: 'urn:example:record',
+      type: 'object',
+      properties: {
+        enabled: { type: 'boolean' },
+        audience: { type: 'string' }
+      },
+      required: ['enabled', 'audience']
+    }
+  },
+  {
+    name: 'typed_pause',
+    inputSchema: { type: 'object' },
+    outputSchema: { type: 'integer' }
+  },
+  {
+    name: 'typed_mixed',
+    inputSchema: {
+      type: 'object',
+      properties: { items: { type: 'array', items: ref('content-block') } },
+      required: ['items']
+    },
+    outputSchema: { type: 'array', items: ref('content-block') }
+  }
+];
+
 // Handle POST requests - stateful mode
 app.post('/mcp', async (req, res) => {
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
@@ -1334,7 +1404,7 @@ app.post('/mcp', async (req, res) => {
     }
 
     // Protocol Version Negotiation Matrix (-32022, HTTP 400)
-    if (metaVersion !== '2026-07-28') {
+    if (metaVersion !== '2026-07-28' && metaVersion !== TYPED_REVISION) {
       return res.status(400).json({
         jsonrpc: '2.0',
         id,
@@ -1402,7 +1472,10 @@ app.post('/mcp', async (req, res) => {
         jsonrpc: '2.0',
         id,
         result: {
-          supportedVersions: ['2026-07-28'],
+          supportedVersions:
+            metaVersion === TYPED_REVISION
+              ? [TYPED_REVISION, '2026-07-28']
+              : ['2026-07-28'],
           capabilities: {
             tools: { listChanged: true }, // Explicitly announce dynamic capabilities matching Section 7 expectations
             prompts: { listChanged: true },
@@ -1421,6 +1494,54 @@ app.post('/mcp', async (req, res) => {
       });
     }
 
+    if (metaVersion === TYPED_REVISION) {
+      const respond = (result: object) =>
+        sendStatelessJson(res, method, { jsonrpc: '2.0', id, result });
+      if (method === 'tools/list')
+        return respond({
+          tools: typedCatalog,
+          ttlMs: 0,
+          cacheScope: 'private'
+        });
+      const tool = typedCatalog.find((t) => t.name === params.name);
+      if (method !== 'tools/call' || !tool)
+        return res.json({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32602, message: 'Unknown tool' }
+        });
+      const args = params.arguments ?? {};
+      if (
+        !validateDefinition(tool.inputSchema, true)(args) ||
+        args.fail === true
+      )
+        return respond({
+          isError: true,
+          result: 'Rejected arguments',
+          resultSchema: { type: 'string' }
+        });
+      if (tool.name === 'typed_pause' && !params.requestState)
+        return respond({
+          resultType: 'input_required',
+          requestState: 'resume'
+        });
+      const image = structuredClone(args.image);
+      if (image?.annotations) delete image.annotations.audience;
+      const values: Record<string, unknown> = {
+        typed_record: { enabled: false, audience: 'developers' },
+        typed_lookup: 0,
+        typed_notify: null,
+        typed_query: [],
+        typed_pause: 42,
+        typed_media: image,
+        typed_mixed: args.items,
+        typed_log: 'Build failed.\nMissing file: main.ts'
+      };
+      const resultSchema =
+        tool.name === 'typed_lookup' ? { type: 'integer' } : tool.outputSchema;
+      return respond({ result: values[tool.name], resultSchema });
+    }
+
     if (method === 'tools/list') {
       const dispatch = await getStatelessDispatchClient();
       try {
@@ -1435,38 +1556,6 @@ app.post('/mcp', async (req, res) => {
             ...fromServer,
             tools: [
               ...fromServer.tools,
-              {
-                name: 'typed_media',
-                inputSchema: {
-                  type: 'object',
-                  properties: { image: { $ref: 'urn:mcp:image' } },
-                  required: ['image']
-                },
-                outputSchema: { $ref: 'urn:mcp:image' }
-              },
-              {
-                name: 'typed_lookup',
-                inputSchema: {
-                  type: 'object',
-                  properties: { fail: { type: 'boolean' } }
-                },
-                outputSchema: { anyOf: [{ type: 'integer' }, { type: 'null' }] }
-              },
-              {
-                name: 'typed_log',
-                inputSchema: { type: 'object' },
-                outputSchema: { type: 'string' }
-              },
-              {
-                name: 'typed_notify',
-                inputSchema: { type: 'object' },
-                outputSchema: { type: 'null' }
-              },
-              {
-                name: 'typed_query',
-                inputSchema: { type: 'object' },
-                outputSchema: {}
-              },
               {
                 name: 'test_missing_capability',
                 description: 'Test tool requiring sampling',
@@ -1529,7 +1618,7 @@ app.post('/mcp', async (req, res) => {
                 description: 'Diagnostic logging validator tool',
                 inputSchema: { type: 'object', properties: {} }
               }
-            ].map((tool) => ({ outputSchema: {}, ...tool })),
+            ],
             // SEP-2549 caching hints are required on cacheable list results.
             ttlMs: 300000,
             cacheScope: 'public'
@@ -1728,56 +1817,6 @@ app.post('/mcp', async (req, res) => {
         | undefined;
       const requestState = params.requestState as string | undefined;
 
-      const image =
-        name === 'typed_media'
-          ? structuredClone(params.arguments?.image)
-          : undefined;
-      if (image?.annotations) delete image.annotations.audience;
-      const typedResults: Record<string, object> = {
-        typed_media: {
-          result: image,
-          resultSchema: { $ref: 'urn:mcp:image' }
-        },
-        typed_lookup: params.arguments?.fail
-          ? {
-              isError: true,
-              result: 'Lookup rejected',
-              resultSchema: { type: 'string' }
-            }
-          : { result: 0, resultSchema: { type: 'integer' } },
-        typed_log: {
-          result: 'Build failed.\nMissing file: main.ts',
-          resultSchema: { type: 'string' }
-        },
-        typed_notify: { result: null, resultSchema: { type: 'null' } },
-        typed_query: {
-          result: [],
-          resultSchema: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: { id: { type: 'integer' } },
-              required: ['id']
-            }
-          }
-        }
-      };
-      if (Object.hasOwn(typedResults, name)) {
-        return res.json({
-          jsonrpc: '2.0',
-          id,
-          result: { resultType: 'complete', ...typedResults[name] }
-        });
-      }
-      // The legacy dispatch client wraps missing tools in content + isError.
-      // Keep the typed fixture namespace on the protocol error channel.
-      if (typeof name === 'string' && name.startsWith('typed_')) {
-        return res.json({
-          jsonrpc: '2.0',
-          id,
-          error: { code: -32602, message: 'Unknown tool' }
-        });
-      }
       if (name === 'test_missing_capability') {
         const clientCaps = meta['io.modelcontextprotocol/clientCapabilities'];
 
