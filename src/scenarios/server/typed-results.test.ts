@@ -47,6 +47,7 @@ it('rejects a broken server even when each value has the expected JSON shape', a
               { name: 'typed_lookup', outputSchema: { type: 'string' } },
               { name: 'typed_notify', outputSchema: { type: 'null' } },
               { name: 'typed_query', outputSchema: {} },
+              { name: 'typed_log', outputSchema: { type: 'string' } },
               { name: 'typed_media', outputSchema: { $ref: 'urn:mcp:image' } }
             ]
           } as R;
@@ -55,6 +56,11 @@ it('rejects a broken server even when each value has the expected JSON shape', a
             return { result: 0, resultSchema: { type: 'integer' } } as R;
           case 'typed_notify':
             return { result: null, resultSchema: { type: 'string' } } as R;
+          case 'typed_log':
+            return {
+              result: JSON.stringify('Build failed.\nMissing file: main.ts'),
+              resultSchema: { type: 'string' }
+            } as R;
           case 'typed_query':
             return {
               result: [],
@@ -72,10 +78,11 @@ it('rejects a broken server even when each value has the expected JSON shape', a
       .filter((check) => check.status === 'FAILURE')
       .map((check) => check.id)
   ).toEqual([
-    'sep-0000-lookup',
-    'sep-0000-notify',
-    'sep-0000-query',
-    'sep-0000-media',
-    'sep-0000-execution-error'
+    'sep-3676-lookup',
+    'sep-3676-notify',
+    'sep-3676-log',
+    'sep-3676-query',
+    'sep-3676-media',
+    'sep-3676-execution-error'
   ]);
 });

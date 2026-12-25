@@ -1453,6 +1453,11 @@ app.post('/mcp', async (req, res) => {
                 outputSchema: { anyOf: [{ type: 'integer' }, { type: 'null' }] }
               },
               {
+                name: 'typed_log',
+                inputSchema: { type: 'object' },
+                outputSchema: { type: 'string' }
+              },
+              {
                 name: 'typed_notify',
                 inputSchema: { type: 'object' },
                 outputSchema: { type: 'null' }
@@ -1740,6 +1745,10 @@ app.post('/mcp', async (req, res) => {
               resultSchema: { type: 'string' }
             }
           : { result: 0, resultSchema: { type: 'integer' } },
+        typed_log: {
+          result: 'Build failed.\nMissing file: main.ts',
+          resultSchema: { type: 'string' }
+        },
         typed_notify: { result: null, resultSchema: { type: 'null' } },
         typed_query: {
           result: [],

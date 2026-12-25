@@ -16,8 +16,8 @@ function object(value: unknown): value is ObjectValue {
 export class TypedResultsScenario implements ClientScenario {
   name = 'typed-results';
   readonly source = { introducedIn: DRAFT_PROTOCOL_VERSION } as const;
-  description = `SEP-0000 unified typed results. Advertise typed_lookup (integer or null, returns zero, rejects fail:true),
-  typed_notify (returns null), and typed_query (dynamic, returns an empty array of records with integer id fields).
+  description = `SEP-3676 unified typed results. Advertise typed_lookup (integer or null, returns zero, rejects fail:true),
+  typed_log (returns 'Build failed.\\nMissing file: main.ts' with a real newline), typed_notify (returns null), and typed_query (dynamic, returns an empty array of records with integer id fields).
   typed_media echoes an image using urn:mcp:image, retaining priority and removing annotations.audience. Include outputSchema on each and a runtime schema on every terminal result.`;
 
   async run(ctx: RunContext): Promise<ConformanceCheck[]> {
@@ -40,7 +40,7 @@ export class TypedResultsScenario implements ClientScenario {
         reason = String(error);
       }
       checks.push({
-        id: 'sep-0000-' + slug,
+        id: 'sep-3676-' + slug,
         name: slug,
         description,
         status: success ? 'SUCCESS' : 'FAILURE',
@@ -59,6 +59,7 @@ export class TypedResultsScenario implements ClientScenario {
       const cases = [
         ['typed_lookup', 0],
         ['typed_notify', null],
+        ['typed_log', 'Build failed.\nMissing file: main.ts'],
         ['typed_query', []],
         ['typed_media', image]
       ] as const;
@@ -117,6 +118,12 @@ export class TypedResultsScenario implements ClientScenario {
               return false;
             const runtime = wire.resultSchema as ObjectValue;
             const validate = validateTypedValue(output, runtime, wire.result);
+            if (name === 'typed_log')
+              return (
+                output.type === 'string' &&
+                runtime.type === 'string' &&
+                !validate(0)
+              );
             if (name === 'typed_media')
               return (
                 output.$ref === 'urn:mcp:image' &&

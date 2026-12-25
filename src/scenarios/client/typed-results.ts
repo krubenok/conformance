@@ -9,6 +9,11 @@ import { withTypedResults } from '../../validation/wire-schema';
 // All replies have valid envelopes. Only a consumer that checks both schemas
 // and protects the local registry can distinguish these outcomes.
 const cases = {
+  log: {
+    result: 'Build failed.\nMissing file: main.ts',
+    resultSchema: { type: 'string' },
+    _meta: { 'io.modelcontextprotocol/ui': { private: true } }
+  },
   valid: {
     result: 0,
     resultSchema: { $ref: 'urn:example:valid' },
@@ -31,7 +36,7 @@ const cases = {
 export class TypedClientScenario implements Scenario {
   name = 'typed-results-client';
   readonly source = { introducedIn: DRAFT_PROTOCOL_VERSION } as const;
-  description = `SEP-0000. Discover all pages and invoke valid, advertised, runtime, unresolved, shadow and failure once each.
+  description = `SEP-3676. Discover all pages and invoke log, valid, advertised, runtime, unresolved, shadow and failure once each.
   Treat the calls as side-effecting. Call report with an argument per tool containing its native value, "rejected" on validation failure or "tool-error" on execution error.`;
   private server?: MockServer;
   private counts = new Map<string, number>();
@@ -64,7 +69,10 @@ export class TypedClientScenario implements Scenario {
             tools: Object.keys(cases).map((name) => ({
               name,
               inputSchema: { type: 'object' },
-              outputSchema: { type: 'integer', $id: 'urn:example:' + name }
+              outputSchema:
+                name === 'log'
+                  ? { type: 'string' }
+                  : { type: 'integer', $id: 'urn:example:' + name }
             }))
           };
         },
@@ -107,6 +115,11 @@ export class TypedClientScenario implements Scenario {
         this.report.valid === 0
       ],
       [
+        'log',
+        'Preserve a successful multiline string as a native value',
+        this.report.log === cases.log.result
+      ],
+      [
         'both',
         'Reject independent violations of either schema',
         this.report.advertised === 'rejected' &&
@@ -129,7 +142,7 @@ export class TypedClientScenario implements Scenario {
       ]
     ];
     return checks.map(([name, description, pass]) => ({
-      id: 'sep-0000-client-' + name,
+      id: 'sep-3676-client-' + name,
       name,
       description,
       status: pass ? 'SUCCESS' : 'FAILURE',

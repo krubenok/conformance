@@ -19,6 +19,7 @@ it('detects premature calls, retries and clients that trust every response', asy
       await sendStatelessRequest(serverUrl, 'tools/list', { cursor: 'cases' });
       const outcomes: Record<string, unknown> = {};
       for (const name of [
+        'log',
         'valid',
         'advertised',
         'runtime',
@@ -33,7 +34,7 @@ it('detects premature calls, retries and clients that trust every response', asy
       }
       await sendStatelessRequest(serverUrl, 'tools/call', {
         name: 'report',
-        arguments: outcomes
+        arguments: { ...outcomes, log: JSON.stringify(outcomes.log) }
       });
     });
     expect(
@@ -41,7 +42,15 @@ it('detects premature calls, retries and clients that trust every response', asy
         .getChecks()
         .filter((c) => c.status === 'FAILURE')
         .map((c) => c.name)
-    ).toEqual(['fetch', 'once', 'both', 'isolation', 'registry', 'error']);
+    ).toEqual([
+      'fetch',
+      'once',
+      'log',
+      'both',
+      'isolation',
+      'registry',
+      'error'
+    ]);
   } finally {
     await scenario.stop();
   }
